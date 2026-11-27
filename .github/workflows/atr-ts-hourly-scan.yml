@@ -1,0 +1,55 @@
+name: ATR TS Hourly Green Scan
+'on':
+  schedule:
+    # Pre/post dahil seans: 04:00–20:00 ET = yazın 08:00–00:00, kışın 09:00–01:00 UTC.
+    # Mum kapanışından ~8 dk sonra; GitHub saat atlayabildiği için 15 dk'da bir.
+    # Aynı mum için ikinci kez mesaj gitmez (state dosyası).
+    - cron: "8,23,38,53 9-23 * * 1-5"
+    - cron: "8,23,38,53 0-1 * * 2-6"
+  workflow_dispatch:
+
+concurrency:
+  group: atr-ts-hourly
+  cancel-in-progress: false
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      PYTHONIOENCODING: utf-8
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Restore state
+        uses: actions/cache/restore@v4
+        with:
+          path: state/atr-ts-1h.json
+          key: atr-ts-1h-state-${{ github.run_id }}
+          restore-keys: |
+            atr-ts-1h-state-
+
+      - name: Run scanner
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          ATR_TS_STATE_FILE: state/atr-ts-1h.json
+        run: python hourly_atr_ts_bot.py --once
+
+      - name: Save state
+        uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: state/atr-ts-1h.json
+          key: atr-ts-1h-state-${{ github.run_id }}
